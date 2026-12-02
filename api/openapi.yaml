@@ -6,6 +6,19 @@ info:
 servers:
   - url: /
 paths:
+  /health:
+    get:
+      summary: Check service health
+      responses:
+        "200":
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
   /load-movies:
     get:
       summary: Load a range of movies
