@@ -18,9 +18,14 @@ func New(service usecase.MovieUseCase) http.Handler {
 	mux.HandleFunc("GET /load-movies", h.loadMovies)
 	mux.HandleFunc("GET /last-movie", h.lastMovie)
 	mux.HandleFunc("GET /search", h.searchMovies)
+	mux.HandleFunc("GET /health", health)
 	mux.HandleFunc("GET /swagger/openapi.yaml", serveOpenAPI)
 	mux.Handle("/swagger/", httpSwagger.Handler(httpSwagger.URL("/swagger/openapi.yaml")))
 	return mux
+}
+
+func health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (h *Handler) loadMovies(w http.ResponseWriter, r *http.Request) {
