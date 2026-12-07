@@ -12,10 +12,15 @@ import (
 )
 
 type movieResponse struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	Year     int32  `json:"year"`
-	Director string `json:"director"`
+	ID              int64    `json:"id"`
+	Title           string   `json:"title"`
+	Year            int32    `json:"year"`
+	Director        string   `json:"director"`
+	Genre           *string  `json:"genre"`
+	DurationMinutes *int32   `json:"duration_minutes"`
+	WikidataID      *string  `json:"wikidata_id"`
+	PosterImageURL  *string  `json:"poster_image_url"`
+	Ratings         *float64 `json:"ratings"`
 }
 
 type loadErrorResponse struct {
@@ -56,10 +61,15 @@ func toLoadMoviesResponse(result domain.LoadResult) loadMoviesResponse {
 
 func toMovieResponse(value domain.Movie) movieResponse {
 	return movieResponse{
-		ID:       value.ID,
-		Title:    value.Title,
-		Year:     value.Year,
-		Director: value.Director,
+		ID:              value.ID,
+		Title:           value.Title,
+		Year:            value.Year,
+		Director:        value.Director,
+		Genre:           value.Genre,
+		DurationMinutes: value.DurationMinutes,
+		WikidataID:      value.WikidataID,
+		PosterImageURL:  value.PosterImageURL,
+		Ratings:         value.Ratings,
 	}
 }
 

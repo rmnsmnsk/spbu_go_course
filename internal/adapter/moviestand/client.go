@@ -23,10 +23,15 @@ type Client struct {
 }
 
 type movieResponse struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	Year     int32  `json:"year"`
-	Director string `json:"director"`
+	ID              int64    `json:"id"`
+	Title           string   `json:"title"`
+	Year            int32    `json:"year"`
+	Director        string   `json:"director"`
+	Genre           *string  `json:"genre"`
+	DurationMinutes *int32   `json:"duration_minutes"`
+	WikidataID      *string  `json:"wikidata_id"`
+	PosterImageURL  *string  `json:"poster_image_url"`
+	Ratings         *float64 `json:"ratings"`
 }
 
 func New(baseURL string, timeout time.Duration, workers int) *Client {
@@ -166,10 +171,15 @@ func (c *Client) GetMovie(ctx context.Context, id int64) (domain.Movie, error) {
 		return domain.Movie{}, fmt.Errorf("decode movie %d: %w", id, err)
 	}
 	return domain.Movie{
-		ID:       response.ID,
-		Title:    response.Title,
-		Year:     response.Year,
-		Director: response.Director,
+		ID:              response.ID,
+		Title:           response.Title,
+		Year:            response.Year,
+		Director:        response.Director,
+		Genre:           response.Genre,
+		DurationMinutes: response.DurationMinutes,
+		WikidataID:      response.WikidataID,
+		PosterImageURL:  response.PosterImageURL,
+		Ratings:         response.Ratings,
 	}, nil
 }
 
