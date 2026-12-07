@@ -1,0 +1,32 @@
+{{define "search.html"}}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Каталог фильмов</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at top, #27365c, #0d1020 55%); color: #f7f8ff; }
+    main { width: min(680px, calc(100% - 40px)); padding: 48px; border: 1px solid #ffffff20; border-radius: 24px; background: #11162bd9; box-shadow: 0 24px 80px #0008; }
+    h1 { margin: 0 0 12px; font-size: clamp(36px, 7vw, 64px); letter-spacing: -0.05em; }
+    p { color: #b9c3df; font-size: 18px; }
+    form { display: flex; gap: 12px; margin-top: 32px; }
+    input { flex: 1; min-width: 0; padding: 16px 18px; border: 1px solid #7d8ab8; border-radius: 12px; background: #080b16; color: white; font: inherit; }
+    button { padding: 16px 24px; border: 0; border-radius: 12px; background: #88a7ff; color: #10152a; font-weight: 800; cursor: pointer; }
+    @media (max-width: 560px) { main { padding: 28px; } form { flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div>🎬 MOVIE CATALOG</div>
+    <h1>Найдите фильм</h1>
+    <p>Поиск работает по словам из названия фильма и имени режиссёра.</p>
+    <form method="GET" action="/results">
+      <input type="search" name="q" placeholder="Например, Solaris или Tarkovsky" required autofocus>
+      <button type="submit">Искать</button>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

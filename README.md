@@ -1,8 +1,8 @@
 # Catalog Service
 
-The service downloads movies from the external movie stand, stores them in PostgreSQL and uses Redis for the search index and response cache.
+The service downloads movies from the external movie stand, stores them in PostgreSQL and uses Redis for the search index and response cache. It provides JSON, gRPC and a small server-rendered HTML interface.
 
-At startup the application applies SQL migrations, synchronizes missing movies and rebuilds the Redis index. The HTTP and gRPC servers start after initialization is complete.
+At startup the application applies SQL migrations, synchronizes the catalog (including optional movie details for records that already exist) and rebuilds the Redis index. The HTTP and gRPC servers start after initialization is complete.
 
 ## Docker Compose
 
@@ -12,7 +12,7 @@ Start the application, PostgreSQL and Redis:
 docker compose up --build
 ```
 
-The HTTP API is available at `http://localhost:8080`, gRPC at `localhost:9090`, and Swagger at `http://localhost:8080/swagger/`.
+The web interface is available at `http://localhost:8080`, the HTTP API on the same address, gRPC at `localhost:9090`, and Swagger at `http://localhost:8080/swagger/`.
 
 `MOVIE_BASE_URL` can be overridden when the stack starts:
 
@@ -59,6 +59,14 @@ curl "http://localhost:8080/health"
 ```
 
 Search uses words from movie titles and directors. Several words are combined with OR. Redis stores the index as `word -> movie IDs` and caches complete search results for one hour.
+
+## Web interface
+
+Open `http://localhost:8080/` after the service finishes synchronization. Enter a movie title or a director in the form. The form sends a `GET` request to `/results?q=...`; the results page calls the same application search logic as the JSON `/search` endpoint.
+
+Movies can contain the optional fields `genre`, `duration_minutes`, `wikidata_id`, `poster_image_url` and `ratings`. The PostgreSQL migration keeps existing rows and allows `NULL` in all five columns. Missing details do not prevent a movie from appearing in search results.
+
+For the pull request, record a short clip that shows the form, a successful search and an empty result, then attach the video directly to the PR description (or add its uploaded link here).
 
 ## Kubernetes
 
@@ -111,7 +119,7 @@ curl "http://localhost:8080/search?q=solaris"
 Example response:
 
 ```json
-[{"id":1,"title":"Solaris","year":1972,"director":"Andrei Tarkovsky"}]
+[{"id":1,"title":"Solaris","year":1972,"director":"Andrei Tarkovsky","genre":"Drama","duration_minutes":167,"wikidata_id":"Q29658","poster_image_url":"https://example.com/poster.jpg","ratings":8.1}]
 ```
 
 Change the number of application replicas:
@@ -139,6 +147,10 @@ minikube stop
 
 ```bash
 go test ./...
+go test -coverpkg=./... -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
 go vet ./...
 go build ./...
 ```
+
+The second command is the coverage check used by CI. The total statement coverage must remain strictly above 70%.

@@ -20,14 +20,34 @@ func NewRepository(db *sql.DB) *Repository {
 
 func (r *Repository) SaveMovie(ctx context.Context, movie domain.Movie) error {
 	const query = `
-		INSERT INTO movies (id, title, year, director)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO movies (
+			id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (id) DO UPDATE SET
 			title = EXCLUDED.title,
 			year = EXCLUDED.year,
-			director = EXCLUDED.director`
+			director = EXCLUDED.director,
+			genre = EXCLUDED.genre,
+			duration_minutes = EXCLUDED.duration_minutes,
+			wikidata_id = EXCLUDED.wikidata_id,
+			poster_image_url = EXCLUDED.poster_image_url,
+			ratings = EXCLUDED.ratings`
 
-	if _, err := r.db.ExecContext(ctx, query, movie.ID, movie.Title, movie.Year, movie.Director); err != nil {
+	if _, err := r.db.ExecContext(
+		ctx,
+		query,
+		movie.ID,
+		movie.Title,
+		movie.Year,
+		movie.Director,
+		movie.Genre,
+		movie.DurationMinutes,
+		movie.WikidataID,
+		movie.PosterImageURL,
+		movie.Ratings,
+	); err != nil {
 		return fmt.Errorf("save movie %d: %w", movie.ID, err)
 	}
 	return nil
@@ -35,7 +55,8 @@ func (r *Repository) SaveMovie(ctx context.Context, movie domain.Movie) error {
 
 func (r *Repository) GetMovie(ctx context.Context, id int64) (domain.Movie, error) {
 	const query = `
-		SELECT id, title, year, director
+		SELECT id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
 		FROM movies
 		WHERE id = $1`
 
@@ -45,6 +66,11 @@ func (r *Repository) GetMovie(ctx context.Context, id int64) (domain.Movie, erro
 		&movie.Title,
 		&movie.Year,
 		&movie.Director,
+		&movie.Genre,
+		&movie.DurationMinutes,
+		&movie.WikidataID,
+		&movie.PosterImageURL,
+		&movie.Ratings,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Movie{}, domain.ErrNotFound
@@ -58,7 +84,8 @@ func (r *Repository) GetMovie(ctx context.Context, id int64) (domain.Movie, erro
 
 func (r *Repository) GetAllMovies(ctx context.Context) ([]domain.Movie, error) {
 	const query = `
-		SELECT id, title, year, director
+		SELECT id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
 		FROM movies
 		ORDER BY id`
 
@@ -71,7 +98,7 @@ func (r *Repository) GetAllMovies(ctx context.Context) ([]domain.Movie, error) {
 	movies := make([]domain.Movie, 0)
 	for rows.Next() {
 		var movie domain.Movie
-		if err := rows.Scan(&movie.ID, &movie.Title, &movie.Year, &movie.Director); err != nil {
+		if err := scanMovie(rows, &movie); err != nil {
 			return nil, fmt.Errorf("scan movie: %w", err)
 		}
 		movies = append(movies, movie)
@@ -94,7 +121,8 @@ func (r *Repository) GetMoviesByIDs(ctx context.Context, ids []int64) ([]domain.
 		args = append(args, id)
 	}
 	query := `
-		SELECT id, title, year, director
+		SELECT id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
 		FROM movies
 		WHERE id IN (` + strings.Join(placeholders, ", ") + `)
 		ORDER BY id`
@@ -108,7 +136,7 @@ func (r *Repository) GetMoviesByIDs(ctx context.Context, ids []int64) ([]domain.
 	movies := make([]domain.Movie, 0, len(ids))
 	for rows.Next() {
 		var movie domain.Movie
-		if err := rows.Scan(&movie.ID, &movie.Title, &movie.Year, &movie.Director); err != nil {
+		if err := scanMovie(rows, &movie); err != nil {
 			return nil, fmt.Errorf("scan movie: %w", err)
 		}
 		movies = append(movies, movie)
@@ -125,7 +153,8 @@ func (r *Repository) GetMoviesRange(ctx context.Context, from, to int64) (domain
 	}
 
 	const query = `
-		SELECT id, title, year, director
+		SELECT id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
 		FROM movies
 		WHERE id BETWEEN $1 AND $2
 		ORDER BY id`
@@ -142,7 +171,7 @@ func (r *Repository) GetMoviesRange(ctx context.Context, from, to int64) (domain
 	}
 	for rows.Next() {
 		var movie domain.Movie
-		if err := rows.Scan(&movie.ID, &movie.Title, &movie.Year, &movie.Director); err != nil {
+		if err := scanMovie(rows, &movie); err != nil {
 			return domain.LoadResult{}, fmt.Errorf("scan movie: %w", err)
 		}
 		result.Movies = append(result.Movies, movie)
@@ -171,7 +200,8 @@ func (r *Repository) GetMoviesRange(ctx context.Context, from, to int64) (domain
 
 func (r *Repository) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 	const query = `
-		SELECT id, title, year, director
+		SELECT id, title, year, director, genre, duration_minutes,
+			wikidata_id, poster_image_url, ratings
 		FROM movies
 		ORDER BY id DESC
 		LIMIT 1`
@@ -182,6 +212,11 @@ func (r *Repository) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 		&movie.Title,
 		&movie.Year,
 		&movie.Director,
+		&movie.Genre,
+		&movie.DurationMinutes,
+		&movie.WikidataID,
+		&movie.PosterImageURL,
+		&movie.Ratings,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Movie{}, domain.ErrNoMovies
@@ -191,6 +226,24 @@ func (r *Repository) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 	}
 
 	return movie, nil
+}
+
+type movieScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanMovie(scanner movieScanner, movie *domain.Movie) error {
+	return scanner.Scan(
+		&movie.ID,
+		&movie.Title,
+		&movie.Year,
+		&movie.Director,
+		&movie.Genre,
+		&movie.DurationMinutes,
+		&movie.WikidataID,
+		&movie.PosterImageURL,
+		&movie.Ratings,
+	)
 }
 
 func (r *Repository) GetMovieIDs(ctx context.Context, to int64) ([]int64, error) {

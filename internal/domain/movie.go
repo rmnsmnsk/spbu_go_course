@@ -11,10 +11,15 @@ var (
 )
 
 type Movie struct {
-	ID       int64
-	Title    string
-	Year     int32
-	Director string
+	ID              int64
+	Title           string
+	Year            int32
+	Director        string
+	Genre           *string
+	DurationMinutes *int32
+	WikidataID      *string
+	PosterImageURL  *string
+	Ratings         *float64
 }
 
 type LoadError struct {

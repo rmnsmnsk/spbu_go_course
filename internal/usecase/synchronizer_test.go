@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -10,91 +11,85 @@ import (
 
 type fakeMovieStand struct {
 	last      domain.Movie
-	movies    map[int64]domain.Movie
-	requested [][]int64
+	lastErr   error
+	result    domain.LoadResult
+	getErr    error
+	requested []int64
 }
 
 func (s *fakeMovieStand) GetLastMovie(context.Context) (domain.Movie, error) {
-	return s.last, nil
+	return s.last, s.lastErr
 }
 
 func (s *fakeMovieStand) GetMovies(_ context.Context, ids []int64) (domain.LoadResult, error) {
-	s.requested = append(s.requested, slices.Clone(ids))
-	result := domain.LoadResult{Movies: make([]domain.Movie, 0, len(ids))}
-	for _, id := range ids {
-		result.Movies = append(result.Movies, s.movies[id])
-	}
-	return result, nil
+	s.requested = slices.Clone(ids)
+	return s.result, s.getErr
 }
 
 type fakeMovieStorage struct {
-	movies map[int64]domain.Movie
-}
-
-func (s *fakeMovieStorage) GetMovieIDs(context.Context, int64) ([]int64, error) {
-	ids := make([]int64, 0, len(s.movies))
-	for id := range s.movies {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	return ids, nil
+	saved   []domain.Movie
+	saveErr error
 }
 
 func (s *fakeMovieStorage) SaveMovie(_ context.Context, movie domain.Movie) error {
-	s.movies[movie.ID] = movie
-	return nil
+	s.saved = append(s.saved, movie)
+	return s.saveErr
 }
 
-func TestFindMissingIDs(t *testing.T) {
+func TestMovieIDsThrough(t *testing.T) {
+	if got := movieIDsThrough(3); !slices.Equal(got, []int64{1, 2, 3}) {
+		t.Fatalf("movieIDsThrough() = %v", got)
+	}
+}
+
+func TestSynchronizerRefreshesAllMovies(t *testing.T) {
+	genre := "Drama"
+	stand := &fakeMovieStand{
+		last: domain.Movie{ID: 2},
+		result: domain.LoadResult{Movies: []domain.Movie{
+			{ID: 1, Title: "one", Genre: &genre},
+			{ID: 2, Title: "two"},
+		}},
+	}
+	storage := &fakeMovieStorage{}
+
+	if err := NewSynchronizer(stand, storage).Sync(context.Background()); err != nil {
+		t.Fatalf("Sync() error = %v", err)
+	}
+	if !slices.Equal(stand.requested, []int64{1, 2}) {
+		t.Fatalf("requested = %v", stand.requested)
+	}
+	if len(storage.saved) != 2 || storage.saved[0].Genre == nil {
+		t.Fatalf("saved = %#v", storage.saved)
+	}
+}
+
+func TestSynchronizerErrors(t *testing.T) {
+	boom := errors.New("boom")
 	tests := []struct {
-		name     string
-		lastID   int64
-		existing []int64
-		want     []int64
+		name    string
+		stand   *fakeMovieStand
+		storage *fakeMovieStorage
+		wantErr bool
 	}{
-		{name: "empty database", lastID: 3, want: []int64{1, 2, 3}},
-		{name: "gap in database", lastID: 4, existing: []int64{1, 3, 4}, want: []int64{2}},
-		{name: "database is synchronized", lastID: 3, existing: []int64{1, 2, 3}, want: []int64{}},
+		{name: "empty stand", stand: &fakeMovieStand{lastErr: domain.ErrNoMovies}, storage: &fakeMovieStorage{}},
+		{name: "last movie failure", stand: &fakeMovieStand{lastErr: boom}, storage: &fakeMovieStorage{}, wantErr: true},
+		{name: "load failure", stand: &fakeMovieStand{last: domain.Movie{ID: 1}, getErr: boom}, storage: &fakeMovieStorage{}, wantErr: true},
+		{name: "individual and save errors", stand: &fakeMovieStand{
+			last: domain.Movie{ID: 2},
+			result: domain.LoadResult{
+				Movies: []domain.Movie{{ID: 1}},
+				Errors: []domain.LoadError{{ID: 2, Message: "not found"}},
+			},
+		}, storage: &fakeMovieStorage{saveErr: boom}, wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := findMissingIDs(tt.lastID, tt.existing)
-			if !slices.Equal(got, tt.want) {
-				t.Fatalf("findMissingIDs() = %v, want %v", got, tt.want)
+			err := NewSynchronizer(tt.stand, tt.storage).Sync(context.Background())
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Sync() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
-	}
-}
-
-func TestSynchronizerLoadsOnlyMissingMovies(t *testing.T) {
-	stand := &fakeMovieStand{
-		last: domain.Movie{ID: 4},
-		movies: map[int64]domain.Movie{
-			2: {ID: 2, Title: "two"},
-			4: {ID: 4, Title: "four"},
-		},
-	}
-	storage := &fakeMovieStorage{movies: map[int64]domain.Movie{
-		1: {ID: 1, Title: "one"},
-		3: {ID: 3, Title: "three"},
-	}}
-	synchronizer := NewSynchronizer(stand, storage)
-
-	if err := synchronizer.Sync(context.Background()); err != nil {
-		t.Fatalf("first Sync() error = %v", err)
-	}
-	if len(stand.requested) != 1 || !slices.Equal(stand.requested[0], []int64{2, 4}) {
-		t.Fatalf("requested IDs = %v, want [[2 4]]", stand.requested)
-	}
-	if len(storage.movies) != 4 {
-		t.Fatalf("stored movies = %d, want 4", len(storage.movies))
-	}
-
-	if err := synchronizer.Sync(context.Background()); err != nil {
-		t.Fatalf("second Sync() error = %v", err)
-	}
-	if len(stand.requested) != 1 {
-		t.Fatalf("second Sync() downloaded movies again: %v", stand.requested)
 	}
 }

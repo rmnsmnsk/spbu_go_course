@@ -14,7 +14,6 @@ type MovieStand interface {
 }
 
 type MovieStorage interface {
-	GetMovieIDs(ctx context.Context, to int64) ([]int64, error)
 	SaveMovie(ctx context.Context, movie domain.Movie) error
 }
 
@@ -36,18 +35,11 @@ func (s *Synchronizer) Sync(ctx context.Context) error {
 		return fmt.Errorf("find last movie on stand: %w", err)
 	}
 
-	existingIDs, err := s.storage.GetMovieIDs(ctx, last.ID)
-	if err != nil {
-		return fmt.Errorf("get stored movie IDs: %w", err)
-	}
-	missingIDs := findMissingIDs(last.ID, existingIDs)
-	if len(missingIDs) == 0 {
-		return nil
-	}
+	ids := movieIDsThrough(last.ID)
 
-	result, err := s.stand.GetMovies(ctx, missingIDs)
+	result, err := s.stand.GetMovies(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("load missing movies: %w", err)
+		return fmt.Errorf("load movies: %w", err)
 	}
 
 	syncErrors := make([]error, 0, len(result.Errors))
@@ -63,20 +55,13 @@ func (s *Synchronizer) Sync(ctx context.Context) error {
 	return errors.Join(syncErrors...)
 }
 
-func findMissingIDs(lastID int64, existingIDs []int64) []int64 {
-	existing := make(map[int64]struct{}, len(existingIDs))
-	for _, id := range existingIDs {
-		existing[id] = struct{}{}
-	}
-
-	missing := make([]int64, 0)
+func movieIDsThrough(lastID int64) []int64 {
+	ids := make([]int64, 0, lastID)
 	for id := int64(1); ; id++ {
-		if _, ok := existing[id]; !ok {
-			missing = append(missing, id)
-		}
+		ids = append(ids, id)
 		if id == lastID {
 			break
 		}
 	}
-	return missing
+	return ids
 }

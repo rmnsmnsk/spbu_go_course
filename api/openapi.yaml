@@ -6,6 +6,39 @@ info:
 servers:
   - url: /
 paths:
+  /:
+    get:
+      summary: Show the HTML movie search form
+      responses:
+        "200":
+          description: Search form
+          content:
+            text/html:
+              schema:
+                type: string
+  /results:
+    get:
+      summary: Show HTML movie search results
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Search results page
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: Empty search query
+          content:
+            text/html:
+              schema:
+                type: string
   /health:
     get:
       summary: Check service health
@@ -133,6 +166,24 @@ components:
           format: int32
         director:
           type: string
+        genre:
+          type: string
+          nullable: true
+        duration_minutes:
+          type: integer
+          format: int32
+          nullable: true
+        wikidata_id:
+          type: string
+          nullable: true
+        poster_image_url:
+          type: string
+          format: uri
+          nullable: true
+        ratings:
+          type: number
+          format: double
+          nullable: true
     MovieError:
       type: object
       required: [id, message]
